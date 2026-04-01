@@ -1,0 +1,380 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// TABLA DE INSTITUCIONES
+model instituciones {
+  id                Int      @id @default(autoincrement())
+  email             String   @unique @db.VarChar(100)
+  password_hash     String   @db.VarChar(255)
+  nombre_institucion String   @db.VarChar(200)
+  nit               String?  @unique @db.VarChar(50)
+  direccion         String?  @db.Text
+  telefono          String?  @db.VarChar(20)
+  pais              String?  @db.VarChar(100)
+  suscripcion       Int?
+  activo            activo_estado?
+  fecha_registro    DateTime @default(now())
+  
+  // Relaciones
+  institucion_planes InstitucionPlan[]
+  pagos              pagos[]
+  usuarios           usuarios[]
+  cursos             cursos[]
+}
+
+// TABLA DE PLANES
+model planes {
+  idplanes     Int      @id @default(autoincrement())
+  nombre       String   @db.VarChar(100)
+  codigo       String   @db.VarChar(100)
+  price        Float?   @db.Decimal(10, 2)
+  currency     String?  @db.VarChar(10)
+  interval     interval_enum?
+  max_days     Int?
+  created_at   DateTime?
+  estado       estado_enum?
+  
+  // Relaciones
+  institucion_planes InstitucionPlan[]
+  pagos              pagos[]
+}
+
+// TABLA SUSCRIPCION INSTITUCION
+model InstitucionPlan {
+  id             Int      @id @default(autoincrement())
+  id_institucion Int
+  id_plan        Int
+  period_start   DateTime
+  period_end     DateTime
+  estado         suscripcion_estado?
+
+  // Relaciones
+  institucion instituciones @relation(fields: [id_institucion], references: [id])
+  plan         planes       @relation(fields: [id_plan], references: [idplanes])
+  pagos        pagos[]
+}
+
+// TABLA DE PAGOS
+model pagos {
+  id                 Int      @id @default(autoincrement())
+  institucion_id     Int
+  plan_id            Int?
+  institucion_plan_id Int?
+  monto              Float    @db.Decimal(10, 2)
+  currency           String?  @db.VarChar(10)
+  metodo_pago        metodo_pago_enum?
+  tipo_pago          tipo_pago_enum?
+  estado             pago_estado?
+  referencia_pago    String?  @unique @db.VarChar(100)
+  banco              String?  @db.VarChar(100)
+  reciboFile         String?  @db.VarChar(200)
+  comprobante_url    String?  @db.Text
+  fecha_pago         DateTime @default(now())
+  fecha_verificacion DateTime?
+
+  // Relaciones
+  institucion      instituciones   @relation(fields: [institucion_id], references: [id])
+  plan             planes?         @relation(fields: [plan_id], references: [idplanes])
+  institucion_plan InstitucionPlan? @relation(fields: [institucion_plan_id], references: [id])
+}
+
+// TABLA DE USUARIOS (profesores y estudiantes)
+model usuarios {
+  id                Int      @id @default(autoincrement())
+  nombre_completo   String   @db.VarChar(200)
+  email             String   @unique @db.VarChar(100)
+  password_hash     String   @db.VarChar(255)
+  telefono          String?  @db.VarChar(20)
+  rol               rol_enum
+  fecha_nacimiento  DateTime? @db.Date
+  nivel_educativo   String?  @db.VarChar(100)
+  institucion_id    Int
+  activo            activo_estado?
+  fecha_registro    DateTime @default(now())
+
+  // Relaciones
+  institucion instituciones @relation(fields: [institucion_id], references: [id])
+  sessions     session[]
+  cursos_prof   cursos[]      @relation("profesor_cursos")
+  resultados    resultados[]
+  matriculas    matriculas[]
+  reportes      reportes[]
+}
+
+// TABLA DE SESIONES
+model session {
+  id         Int      @id @default(autoincrement())
+  ip         String?  @db.VarChar(100)
+  id_Usuario Int
+  fecha      DateTime
+  navegador  String?  @db.VarChar(200)
+  status     status_enum?
+
+  // Relaciones
+  usuario usuarios @relation(fields: [id_Usuario], references: [id])
+}
+
+// TABLA DE CURSOS
+model cursos {
+  id             Int      @id @default(autoincrement())
+  institucion_id Int
+  img            String?  @db.VarChar(200)
+  profesor_id    Int
+  nombre_curso   String   @db.VarChar(200)
+  categoria      categoria_enum?
+  modulo         modulo_enum
+  idioma         String   @db.VarChar(200)
+  descripcion    String?  @db.Text
+  fecha_inicio   DateTime @db.Date
+  fecha_fin      DateTime @db.Date
+  estado         curso_estado? @default(activo)
+  fecha_creacion DateTime @default(now())
+
+  // Relaciones
+  institucion instituciones @relation(fields: [institucion_id], references: [id])
+  profesor     usuarios     @relation("profesor_cursos", fields: [profesor_id], references: [id])
+  clases       clases[]
+  evaluaciones evaluaciones[]
+  matriculas   matriculas[]
+  reportes     reportes[]
+}
+
+// TABLA DE CLASES
+model clases {
+  id                Int      @id @default(autoincrement())
+  curso_id          Int
+  img               String?  @db.VarChar(200)
+  titulo            String   @db.VarChar(200)
+  descripcion       String?  @db.Text
+  fecha_clase       DateTime
+  link_meet         String?  @db.VarChar(200)
+  material_estudio  Int?     
+  duracion_minutos  Int?     @default(60)
+  ClaseActual       clase_actual_enum?
+  estadoclase       clase_estado? @default(programada)
+
+  // Relaciones
+  curso          cursos           @relation(fields: [curso_id], references: [id])
+  materiales     MaterialEstudio[]
+}
+
+// TABLA DE MATERIAL DE ESTUDIO
+model MaterialEstudio {
+  idMaterial        Int      @id @default(autoincrement())
+  titulo            String?  @db.VarChar(100)
+  detalle           String?  @db.Text
+  linkMaterial      String?  @db.VarChar(200)
+  tipo              tipo_material_enum?
+  ClaseActual       clase_actual_enum?
+  claseMAterialya   Int
+  estadoMAterial    estado_material_enum?
+
+  // Relaciones
+  clase clases @relation(fields: [claseMAterialya], references: [id])
+}
+
+// TABLA DE EVALUACIONES
+model evaluaciones {
+  id                Int      @id @default(autoincrement())
+  curso_id          Int
+  titulo            String   @db.VarChar(200)
+  descripcion       String?  @db.Text
+  codigoEvaluacion  String?  @db.VarChar(10)
+  fecha_creacion    DateTime @default(now())
+  fecha_limite      DateTime? @db.Date
+  preguntas_json    Int?     // Referencia a preguntas
+  porcentaje_curso  Float    @db.Decimal(5, 2)
+
+  // Relaciones
+  curso      cursos       @relation(fields: [curso_id], references: [id])
+  preguntas  preguntas?   @relation(fields: [preguntas_json], references: [idPreguntas])
+  resultados resultados[]
+}
+
+// TABLA DE PREGUNTAS
+model preguntas {
+  idPreguntas       Int      @id @default(autoincrement())
+  Pregunta          String?  @db.Text
+  respuestaA        String?  @db.VarChar(200)
+  respuestaB        String?  @db.VarChar(200)
+  respuestaC        String?  @db.VarChar(200)
+  respuestaD        String?  @db.VarChar(200)
+  repuestaCorrecta  String?  @db.VarChar(200)
+  puntaje           Float?
+  status            estado_enum?
+
+  // Relaciones
+  evaluaciones evaluaciones[]
+}
+
+// TABLA DE RESULTADOS
+model resultados {
+  id                Int      @id @default(autoincrement())
+  evaluacion_id     Int
+  estudiante_id     Int
+  respuestas_json   String   @db.Text // Formato JSON
+  puntaje_obtenido  Float    @db.Decimal(5, 2)
+  fecha_realizacion DateTime @default(now())
+
+  // Relaciones
+  evaluacion evaluaciones @relation(fields: [evaluacion_id], references: [id])
+  estudiante usuarios     @relation(fields: [estudiante_id], references: [id])
+
+  // Un estudiante solo puede tener un resultado por evaluación
+  @@unique([evaluacion_id, estudiante_id])
+}
+
+// TABLA DE MATRÍCULAS
+model matriculas {
+  id             Int      @id @default(autoincrement())
+  curso_id       Int
+  estudiante_id  Int
+  fecha_matricula DateTime @default(now())
+  estado         matricula_estado? @default(activo)
+
+  // Relaciones
+  curso      cursos   @relation(fields: [curso_id], references: [id])
+  estudiante usuarios @relation(fields: [estudiante_id], references: [id])
+
+  // Un estudiante solo puede estar una vez por curso
+  @@unique([curso_id, estudiante_id])
+}
+
+// TABLA DE REPORTES
+model reportes {
+  id                Int      @id @default(autoincrement())
+  curso_id          Int?
+  estudiante_id     Int?
+  fecha_generacion  DateTime @default(now())
+  promedio_final    Float?   @db.Decimal(5, 2)
+  aprobado          Boolean?
+  codigo_certificado String? @unique @db.VarChar(50)
+  pdf_url           String?  @db.Text
+
+  // Relaciones
+  curso      cursos   @relation(fields: [curso_id], references: [id])
+  estudiante usuarios @relation(fields: [estudiante_id], references: [id])
+
+  @@unique([codigo_certificado])
+}
+
+// ENUMS
+enum activo_estado {
+  activo
+  inactive
+}
+
+enum estado_enum {
+  activo
+  inactivo
+}
+
+enum interval_enum {
+  mensual
+  anual
+  trial
+}
+
+enum suscripcion_estado {
+  activo
+  cancelado
+  expirado
+}
+
+enum metodo_pago_enum {
+  transferencia
+  stripe
+  paypal
+  manual
+}
+
+enum tipo_pago_enum {
+  suscripcion
+  renovacion
+  upgrade
+}
+
+enum pago_estado {
+  pendiente
+  verificando
+  exitoso
+  fallido
+}
+
+enum rol_enum {
+  profesor
+  estudiante
+}
+
+enum status_enum {
+  activo
+  inactivo
+}
+
+enum categoria_enum {
+  curso1
+  curso2
+  curso3
+  curso4
+  curso5
+}
+
+enum modulo_enum {
+  Princiante
+  Intermedio
+  Avanzado
+}
+
+enum curso_estado {
+  activo
+  finalizado
+  cancelado
+}
+
+enum clase_actual_enum {
+  clase_1
+  clase_2
+  clase_3
+  clase_4
+  clase_5
+  clase_6
+  clase_7
+  clase_8
+  clase_9
+  clase_10
+}
+
+enum clase_estado {
+  programada
+  realizada
+  cancelada
+}
+
+enum tipo_material_enum {
+  audio
+  video
+  excel
+  pdf
+  word
+  otro
+}
+
+enum estado_material_enum {
+  activo
+  inactivo
+}
+
+enum matricula_estado {
+  activo
+  finalizado
+  retirado
+}
